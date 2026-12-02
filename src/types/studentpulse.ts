@@ -1,6 +1,7 @@
 export type UserRole = "student" | "faculty" | "admin";
 
 export type AppTab =
+  | "home"
   | "dashboard"
   | "tasks_notes"
   | "skill_gap"

@@ -14,6 +14,7 @@ import {
   FolderGit2,
   GraduationCap,
   History,
+  Home,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -63,6 +64,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Core Workspace",
     items: [
+      { id: "home", label: "Home & Purpose", icon: Home },
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
       { id: "tasks_notes", label: "Daily Targets & Notes", icon: CheckSquare },
       { id: "skill_gap", label: "AI Skill Gap Analyzer", icon: Radar },
@@ -91,10 +93,26 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Portals & System",
     items: [
-      { id: "faculty", label: "Faculty Portal", icon: UserCheck, roles: ["faculty", "admin"] },
-      { id: "admin", label: "Admin Control", icon: Settings2, roles: ["admin"] },
+      { id: "faculty", label: "Faculty Portal", icon: UserCheck, roles: ["faculty"] },
       { id: "profile", label: "Account & Profile", icon: GraduationCap },
       { id: "architecture", label: "Python & Tests", icon: Cpu },
+    ],
+  },
+];
+
+const ADMIN_NAV_GROUPS: NavGroup[] = [
+  {
+    label: "Admin Control Portal",
+    items: [
+      { id: "admin", label: "Admin Control Center", icon: Settings2 },
+      { id: "faculty", label: "Cohort & Assessment Review", icon: UserCheck },
+    ],
+  },
+  {
+    label: "Governance & System",
+    items: [
+      { id: "profile", label: "Admin Account & Switch", icon: GraduationCap },
+      { id: "architecture", label: "System & Python Tests", icon: Cpu },
     ],
   },
 ];
@@ -116,9 +134,11 @@ export function SidebarLayout({
   const [notifOpen, setNotifOpen] = useState(false);
 
   const userRole: UserRole = activeProfile?.role || "student";
+  const isAdminPortal = isSignedIn && userRole === "admin";
+  const activeGroups = isAdminPortal ? ADMIN_NAV_GROUPS : NAV_GROUPS;
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
-  const flatItems = NAV_GROUPS.flatMap((g) => g.items);
+  const flatItems = activeGroups.flatMap((g) => g.items);
   const activeLabel =
     activeTab === "plan"
       ? "Weekly Readiness Action Plan"
@@ -135,7 +155,7 @@ export function SidebarLayout({
       <div className="h-16 px-4 flex items-center justify-between border-b border-[#e4d4b7] dark:border-pine-800 shrink-0">
         <button
           type="button"
-          onClick={() => handleNavClick("dashboard")}
+          onClick={() => handleNavClick(isAdminPortal ? "admin" : "home")}
           className="flex items-center gap-2.5 text-left min-w-0"
         >
           <span className="w-9 h-9 rounded-xl bg-pine-700 dark:bg-pine-600 text-[#f3ead3] flex items-center justify-center shrink-0 shadow-xs">
@@ -147,7 +167,7 @@ export function SidebarLayout({
                 StudentPulse AI
               </div>
               <div className="text-[11px] text-[#5c6d66] dark:text-[#9eb4ab] truncate">
-                Career Readiness Hub
+                {isAdminPortal ? "Admin Control Portal" : "Career Readiness Hub"}
               </div>
             </div>
           )}
@@ -174,7 +194,7 @@ export function SidebarLayout({
 
       {/* Navigation Links */}
       <nav aria-label="Primary Sidebar" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-        {NAV_GROUPS.map((group) => {
+        {activeGroups.map((group) => {
           const visibleItems = group.items.filter(
             (item) => !item.roles || item.roles.includes(userRole)
           );
@@ -234,7 +254,7 @@ export function SidebarLayout({
                   {activeProfile.display_name}
                 </div>
                 <div className="text-[11px] text-[#5c6d66] dark:text-[#9eb4ab] truncate capitalize tabular-nums">
-                  {userRole} · {activeProfile.xp_points ?? 0} XP
+                  {isAdminPortal ? "Admin Control" : `${userRole} · ${activeProfile.xp_points ?? 0} XP`}
                 </div>
               </div>
             )}
@@ -304,8 +324,12 @@ export function SidebarLayout({
               </div>
               {activeProfile && (
                 <div className="text-[11px] text-[#5c6d66] dark:text-[#9eb4ab] truncate">
-                  {activeProfile.branch || "CSE"} · Sem {activeProfile.semester} ·{" "}
-                  {CAREER_ROLE_LABELS[activeProfile.target_role]?.label || activeProfile.target_role}
+                  {isAdminPortal
+                    ? "Administrator · User Access, Thresholds & Institution Analytics"
+                    : `${activeProfile.branch || "CSE"} · Sem ${activeProfile.semester} · ${
+                        CAREER_ROLE_LABELS[activeProfile.target_role]?.label ||
+                        activeProfile.target_role
+                      }`}
                 </div>
               )}
             </div>
@@ -396,14 +420,25 @@ export function SidebarLayout({
               {isSignedIn ? "Switch Account" : "Sign In"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => handleNavClick("roadmap")}
-              className="px-3.5 py-1.5 rounded-xl bg-pine-700 hover:bg-pine-800 dark:bg-pine-600 dark:hover:bg-pine-500 text-[#faf2e3] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-[#f0b78e]" />
-              Roadmap
-            </button>
+            {isAdminPortal ? (
+              <button
+                type="button"
+                onClick={() => handleNavClick("admin")}
+                className="px-3.5 py-1.5 rounded-xl bg-pine-700 hover:bg-pine-800 dark:bg-pine-600 dark:hover:bg-pine-500 text-[#faf2e3] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
+              >
+                <Settings2 className="w-3.5 h-3.5 text-[#f0b78e]" />
+                Admin Control
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleNavClick("roadmap")}
+                className="px-3.5 py-1.5 rounded-xl bg-pine-700 hover:bg-pine-800 dark:bg-pine-600 dark:hover:bg-pine-500 text-[#faf2e3] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#f0b78e]" />
+                Roadmap
+              </button>
+            )}
           </div>
         </header>
 

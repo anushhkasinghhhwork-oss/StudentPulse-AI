@@ -35,6 +35,8 @@ import type {
   UserRole,
 } from "../types/studentpulse";
 
+import { handleStaticApi, resolveStaticFileUrl } from "./staticFallback";
+
 export class ApiError extends Error {
   fieldErrors: Record<string, string>;
 
@@ -54,14 +56,36 @@ function getActorHeaders(): Record<string, string> {
 }
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...getActorHeaders(),
-      ...(options?.headers || {}),
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...getActorHeaders(),
+        ...(options?.headers || {}),
+      },
+    });
+  } catch (networkErr) {
+    try {
+      return await handleStaticApi<T>(url, options);
+    } catch {
+      throw networkErr;
+    }
+  }
+
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  const isJson = contentType.includes("application/json");
+
+  // On static CDN hosting (e.g. Vercel without Express/Python backend), /api/* returns
+  // either a non-JSON 404 or an HTML index rewrite. Fall back cleanly to browser persistence.
+  if (!isJson && (response.status === 404 || contentType.includes("text/html"))) {
+    try {
+      return await handleStaticApi<T>(url, options);
+    } catch (err) {
+      throw new ApiError(err instanceof Error ? err.message : "Static operation failed.");
+    }
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -83,6 +107,8 @@ export function fileToBase64(file: File): Promise<string> {
 }
 
 export function getFileDownloadUrl(relativePath: string): string {
+  const staticUrl = resolveStaticFileUrl(relativePath);
+  if (staticUrl) return staticUrl;
   return `/api/files/download?path=${encodeURIComponent(relativePath)}`;
 }
 
@@ -508,6 +534,23 @@ export async function fetchAdminOverview(): Promise<AdminOverviewData> {
   return requestJson<AdminOverviewData>("/api/admin/overview");
 }
 
+export async function adminCreateUser(payload: {
+  display_name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  branch: string;
+  target_role: CareerRole;
+  semester: number;
+  cgpa: number;
+}): Promise<StudentProfile> {
+  const res = await requestJson<{ user: StudentProfile }>("/api/admin/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.user;
+}
+
 export async function adminUpdateUser(
   userId: number,
   payload: { role: UserRole; branch: string; is_active: boolean }
@@ -517,6 +560,12 @@ export async function adminUpdateUser(
     body: JSON.stringify(payload),
   });
   return res.user;
+}
+
+export async function adminDeleteUser(userId: number): Promise<void> {
+  await requestJson(`/api/admin/users/${userId}`, {
+    method: "DELETE",
+  });
 }
 
 export async function updateAdminSettings(
@@ -537,7 +586,24 @@ export async function fetchGithubRepoMeta(url: string): Promise<{
   language: string;
   description: string;
 }> {
-  return requestJson(`/api/github/repo?url=${encodeURIComponent(url)}`);
+  try {
+    return await requestJson(`/api/github/repo?url=${encodeURIComponent(url)}`);
+  } catch {
+    const match = url.match(/github\.com\/([^/\s]+)\/([^/\s?#]+)/i);
+    if (!match) throw new Error("Enter a valid GitHub repository URL.");
+    const owner = match[1];
+    const repo = match[2].replace(/\.git$/i, "");
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}`);
+    if (!res.ok) throw new Error(`GitHub repo lookup failed (${res.status}).`);
+    const info = await res.json();
+    return {
+      full_name: info.full_name || `${owner}/${repo}`,
+      stars: Number(info.stargazers_count) || 0,
+      forks: Number(info.forks_count) || 0,
+      language: info.language || "Unknown",
+      description: info.description || "",
+    };
+  }
 }
 
 // Existing Readiness & Plan, Projects, History & Architecture Endpoints

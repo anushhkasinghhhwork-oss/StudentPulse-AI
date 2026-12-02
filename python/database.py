@@ -2382,6 +2382,40 @@ def get_admin_overview(db_path: str = DEFAULT_DB_PATH) -> Dict[str, Any]:
     }
 
 
+def admin_create_user(
+    display_name: str,
+    email: str,
+    password: str,
+    role: str = "student",
+    branch: str = "CSE",
+    target_role: str = "fullstack_dev",
+    semester: int = 6,
+    cgpa: float = 8.0,
+    db_path: str = DEFAULT_DB_PATH,
+) -> Optional[Dict[str, Any]]:
+    init_db(db_path)
+    clean_email = email.strip().lower()
+    safe_role = role if role in ("student", "faculty", "admin") else "student"
+    with get_connection(db_path) as conn:
+        existing = conn.execute(
+            "SELECT user_id FROM student_profile WHERE lower(email) = ?",
+            (clean_email,),
+        ).fetchone()
+        if existing:
+            return None
+    return create_profile(
+        display_name=display_name,
+        target_role=target_role,
+        semester=semester,
+        cgpa=cgpa,
+        db_path=db_path,
+        email=clean_email,
+        branch=branch,
+        password=password,
+        role=safe_role,
+    )
+
+
 def admin_update_user(
     user_id: int, role: str, branch: str, is_active: bool, db_path: str = DEFAULT_DB_PATH
 ) -> Optional[Dict[str, Any]]:
@@ -2393,6 +2427,20 @@ def admin_update_user(
             (safe_role, branch, 1 if is_active else 0, user_id),
         )
     return get_profile(user_id, db_path)
+
+
+def admin_delete_user(user_id: int, db_path: str = DEFAULT_DB_PATH) -> bool:
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        existing = conn.execute(
+            "SELECT user_id FROM student_profile WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if not existing:
+            return False
+        conn.execute("UPDATE assessments SET created_by = NULL WHERE created_by = ?", (user_id,))
+        cur = conn.execute("DELETE FROM student_profile WHERE user_id = ?", (user_id,))
+        return cur.rowcount > 0
 
 
 def get_app_settings(db_path: str = DEFAULT_DB_PATH) -> Dict[str, str]:

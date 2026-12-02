@@ -26,6 +26,7 @@ from python.recommender import (
 from python.schemas import EvidenceSnapshotInput
 from python.validator import (
     ValidationError,
+    validate_admin_user_create,
     validate_assessment_create,
     validate_completion,
     validate_course_create,
@@ -627,6 +628,29 @@ class StudentPulseHandler(BaseHTTPRequestHandler):
                 self._send_json(201, {"feedback": created})
                 return
 
+            # Admin add student / user
+            if path == "/api/admin/users":
+                if not self._require_role(("admin",)):
+                    return
+                prof, raw_pw, account_role = validate_admin_user_create(body)
+                created = database.admin_create_user(
+                    display_name=prof.display_name,
+                    email=prof.email,
+                    password=raw_pw,
+                    role=account_role,
+                    branch=prof.branch,
+                    target_role=prof.target_role,
+                    semester=prof.semester,
+                    cgpa=prof.cgpa,
+                )
+                if not created:
+                    raise ValidationError(
+                        "An account with this email already exists.",
+                        {"email": "This email is already registered."},
+                    )
+                self._send_json(201, {"user": created})
+                return
+
             # Existing Readiness & Plan endpoints
             if path == "/api/python/prepare-plan":
                 ev = validate_evidence_snapshot(body)
@@ -869,6 +893,22 @@ class StudentPulseHandler(BaseHTTPRequestHandler):
                     self._send_json(404, {"error": "Study note not found."})
                     return
                 self._send_json(200, {"deleted": True})
+                return
+
+            m = re.match(r"^/api/admin/users/(\d+)$", path)
+            if m:
+                actor = self._require_role(("admin",))
+                if not actor:
+                    return
+                uid = int(m.group(1))
+                if actor["user_id"] == uid:
+                    self._send_json(400, {"error": "You cannot remove your own currently signed-in admin account."})
+                    return
+                deleted = database.admin_delete_user(uid)
+                if not deleted:
+                    self._send_json(404, {"error": "User not found."})
+                    return
+                self._send_json(200, {"deleted": True, "user_id": uid})
                 return
 
             if path == "/api/mentor/messages":

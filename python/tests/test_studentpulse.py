@@ -487,6 +487,57 @@ class TestStudentPulseAI(unittest.TestCase):
         self.assertGreaterEqual(admin_summary["totals"]["faculty"], 1)
         self.assertGreaterEqual(len(admin_summary["department_analytics"]), 1)
 
+    def test_18_admin_create_and_delete_student(self) -> None:
+        """Scenario 18: Admin can add a new student account and remove a student with cascade cleanup."""
+        from python.validator import validate_admin_user_create, validate_task
+
+        prof, raw_pw, account_role = validate_admin_user_create(
+            {
+                "display_name": "Karan Malhotra",
+                "email": "karan@kiet.edu",
+                "password": "student123",
+                "role": "student",
+                "branch": "IT",
+                "target_role": "fullstack_dev",
+                "semester": 5,
+                "cgpa": 8.1,
+            }
+        )
+        created = database.admin_create_user(
+            display_name=prof.display_name,
+            email=prof.email,
+            password=raw_pw,
+            role=account_role,
+            branch=prof.branch,
+            target_role=prof.target_role,
+            semester=prof.semester,
+            cgpa=prof.cgpa,
+            db_path=self.db_path,
+        )
+        self.assertIsNotNone(created)
+        self.assertEqual(created["email"], "karan@kiet.edu")
+        self.assertEqual(created["role"], "student")
+
+        # Duplicate email rejected
+        dup = database.admin_create_user(
+            display_name=prof.display_name,
+            email=prof.email,
+            password=raw_pw,
+            db_path=self.db_path,
+        )
+        self.assertIsNone(dup)
+
+        # Create a child task for this student and verify cascade delete succeeds
+        tdata = validate_task({"user_id": created["user_id"], "title": "Complete SQL Lab 3"})
+        database.create_task(**tdata, db_path=self.db_path)
+        self.assertEqual(len(database.list_tasks(created["user_id"], self.db_path)), 1)
+
+        removed = database.admin_delete_user(created["user_id"], self.db_path)
+        self.assertTrue(removed)
+        self.assertIsNone(database.get_profile(created["user_id"], self.db_path))
+        self.assertEqual(len(database.list_tasks(created["user_id"], self.db_path)), 0)
+        self.assertFalse(database.admin_delete_user(created["user_id"], self.db_path))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@ import type { Request, Response } from "express";
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
@@ -399,7 +400,9 @@ async function startServer() {
   app.get("/api/faculty/overview", (req, res) => proxyToPython(req, res));
   app.post("/api/faculty/feedback", (req, res) => proxyToPython(req, res));
   app.get("/api/admin/overview", (req, res) => proxyToPython(req, res));
+  app.post("/api/admin/users", (req, res) => proxyToPython(req, res));
   app.put("/api/admin/users/:id", (req, res) => proxyToPython(req, res));
+  app.delete("/api/admin/users/:id", (req, res) => proxyToPython(req, res));
   app.get("/api/admin/settings", (req, res) => proxyToPython(req, res));
   app.put("/api/admin/settings", (req, res) => proxyToPython(req, res));
 
@@ -955,6 +958,7 @@ Weaknesses/Missing: ${(sp.comparison || []).filter((c: any) => c.gap_pct > 0).ma
     }
   });
 
+  const httpServer = http.createServer(app);
   const distPath = path.resolve(ROOT_DIR, "dist");
   const isProd = process.env.NODE_ENV === "production" && fs.existsSync(distPath);
 
@@ -966,7 +970,11 @@ Weaknesses/Missing: ${(sp.comparison || []).filter((c: any) => c.gap_pct > 0).ma
   } else {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: { server: httpServer },
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -980,7 +988,7 @@ Weaknesses/Missing: ${(sp.comparison || []).filter((c: any) => c.gap_pct > 0).ma
   process.on("SIGINT", cleanup);
   process.on("SIGTERM", cleanup);
 
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`StudentPulse AI server running on http://0.0.0.0:${PORT}`);
   });
 }

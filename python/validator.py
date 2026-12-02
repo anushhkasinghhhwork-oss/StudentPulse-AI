@@ -116,6 +116,44 @@ def validate_signup(payload: Dict[str, Any]) -> Tuple[StudentProfileInput, str, 
     return profile, password, account_role
 
 
+def validate_admin_user_create(payload: Dict[str, Any]) -> Tuple[StudentProfileInput, str, str]:
+    errors: Dict[str, str] = {}
+
+    normalized = {
+        "display_name": payload.get("display_name", ""),
+        "target_role": payload.get("target_role") or "fullstack_dev",
+        "semester": payload.get("semester", 6),
+        "cgpa": payload.get("cgpa", 8.0),
+        "email": payload.get("email", ""),
+        "branch": payload.get("branch") or "CSE",
+    }
+
+    try:
+        profile = validate_profile(normalized)
+    except ValidationError as ve:
+        errors.update(ve.field_errors)
+        profile = None
+
+    email = str(payload.get("email", "") or "").strip().lower()
+    if not email:
+        errors["email"] = "Email address is required."
+    elif not EMAIL_REGEX.match(email):
+        errors["email"] = "Enter a valid email address (e.g., student@kiet.edu)."
+
+    password = str(payload.get("password", "") or "")
+    if len(password) < 6:
+        errors["password"] = "Initial password must be at least 6 characters."
+
+    raw_role = str(payload.get("role", "student") or "student").strip().lower()
+    account_role = raw_role if raw_role in ("student", "faculty", "admin") else "student"
+
+    if errors or profile is None:
+        raise ValidationError("Please check the highlighted user fields.", errors)
+
+    profile.email = email
+    return profile, password, account_role
+
+
 def validate_signin(payload: Dict[str, Any]) -> Tuple[str, str]:
     errors: Dict[str, str] = {}
     email = str(payload.get("email", "") or "").strip().lower()

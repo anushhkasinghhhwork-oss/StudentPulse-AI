@@ -25,6 +25,7 @@ import type {
   StudentProfile,
 } from "./types/studentpulse";
 import { SidebarLayout } from "./components/SidebarLayout";
+import { HomeView } from "./components/HomeView";
 import { AuthView } from "./components/AuthView";
 import { DashboardView } from "./components/DashboardView";
 import { TasksNotesView } from "./components/TasksNotesView";
@@ -55,7 +56,7 @@ function parsePassportHash(): number | null {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>(() =>
-    parsePassportHash() ? "portfolio" : "dashboard"
+    parsePassportHash() ? "portfolio" : "home"
   );
   const [passportOverrideId, setPassportOverrideId] = useState<number | null>(() =>
     parsePassportHash()
@@ -159,6 +160,9 @@ export default function App() {
         setActiveProfile(savedMatch);
         latestRoleRef.current = savedMatch.role;
         setIsSignedIn(true);
+        if (!parsePassportHash() && savedMatch.role === "admin") {
+          setActiveTab("admin");
+        }
         await loadProfilePlanAndNotifications(savedMatch.user_id);
       } else if (loadedProfiles.length > 0) {
         const chosen = loadedProfiles[0];
@@ -166,6 +170,9 @@ export default function App() {
         latestRoleRef.current = chosen.role;
         setIsSignedIn(true);
         window.localStorage.setItem(STORAGE_KEY, String(chosen.user_id));
+        if (!parsePassportHash() && chosen.role === "admin") {
+          setActiveTab("admin");
+        }
         await loadProfilePlanAndNotifications(chosen.user_id);
       }
     } catch (err) {
@@ -207,6 +214,11 @@ export default function App() {
     setActiveProfile(profile);
     setIsSignedIn(true);
     window.localStorage.setItem(STORAGE_KEY, String(profile.user_id));
+    if (profile.role === "admin") {
+      setActiveTab("admin");
+    } else if (profile.role === "faculty") {
+      setActiveTab("faculty");
+    }
     await loadProfilePlanAndNotifications(profile.user_id);
   }
 
@@ -377,14 +389,31 @@ export default function App() {
         </div>
       ) : (
         <>
-          {activeTab === "dashboard" && activeProfile && (
-            <DashboardView
+          {activeProfile?.role === "admin" &&
+          isSignedIn &&
+          !["admin", "faculty", "profile", "architecture"].includes(activeTab) ? (
+            <AdminView
               activeProfile={activeProfile}
-              plan={plan}
-              latestSnapshot={latestSnapshot}
-              onNavigate={handleNavigate}
+              onUserListChanged={refreshProfilesAndActive}
             />
-          )}
+          ) : (
+            <>
+              {activeTab === "home" && (
+                <HomeView
+                  activeProfile={activeProfile}
+                  isSignedIn={isSignedIn}
+                  onNavigate={handleNavigate}
+                />
+              )}
+
+              {activeTab === "dashboard" && activeProfile && (
+                <DashboardView
+                  activeProfile={activeProfile}
+                  plan={plan}
+                  latestSnapshot={latestSnapshot}
+                  onNavigate={handleNavigate}
+                />
+              )}
 
           {activeTab === "tasks_notes" && activeProfile && (
             <TasksNotesView
@@ -531,7 +560,10 @@ export default function App() {
           )}
 
           {activeTab === "admin" && activeProfile && (
-            <AdminView activeProfile={activeProfile} />
+            <AdminView
+              activeProfile={activeProfile}
+              onUserListChanged={refreshProfilesAndActive}
+            />
           )}
 
           {activeTab === "profile" && (
@@ -553,6 +585,8 @@ export default function App() {
           )}
 
           {activeTab === "architecture" && <ArchitectureView />}
+            </>
+          )}
         </>
       )}
     </SidebarLayout>
